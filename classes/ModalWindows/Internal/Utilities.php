@@ -33,7 +33,7 @@ class Utilities
         $css .= '.ipmdlwndwsc>div.ipmdlwndwv{transform:translate(0,0);}';
         $css .= '.ipmdlwndwsc>div.ipmdlwndwvh{transform:translate(-100vw,0);}';
         $css .= '.ipmdlwndwsc>div.ipmdlwndwh{transform:translate(0,100vh);}';
-        $css .= '.ipmdlwndwsc>div>div>div{min-height:200px;min-width:200px;position:relative;}';
+        $css .= '.ipmdlwndwsc>div>div>div{min-height:150px;min-width:200px;position:relative;}';
         $css .= '.ipmdlwndwsc>div[data-mw-disabled]>div>div:before{content:"";z-index:10030000;display:block;position:absolute;width:100%;height:100%;}';
 
         $fontFamily = 'Arial,Helvetica,sans-serif';
