@@ -23,6 +23,9 @@ $app->localization
     })
     ->addDictionary('bg', function () use ($context) {
         return include $context->dir . '/locales/bg.php';
+    })
+    ->addDictionary('ro', function () use ($context) {
+        return include $context->dir . '/locales/ro.php';
     });
 
 $app->shortcuts
