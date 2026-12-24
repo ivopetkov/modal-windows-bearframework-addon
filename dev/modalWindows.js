@@ -14,11 +14,14 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
     var globalHTMLAdded = false;
     var contentCache = {};
 
-    var container = null;
+    var openCloseAnimationTime = 300;
+
+    var containers = [];
 
     var closeButtonText = '';
     var errorText = '';
     var offlineText = '';
+    var cancelText = '';
 
     var idCounter = 0;
     var idPrefix = 'mw-' + (new Date()).getTime().toString() + '-';
@@ -31,6 +34,7 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         closeButtonText = data[0];
         errorText = data[1];
         offlineText = data[2];
+        cancelText = data[3];
         return this;
     };
 
@@ -62,6 +66,79 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         }, 16);
     };
 
+    // UTILITIES
+
+    var setWindowVisibility = function (windowContainer, visible) {
+        if (visible) {
+            windowContainer.setAttribute('data-mw-visible', '1');
+        } else {
+            windowContainer.setAttribute('data-mw-visible', '0');
+        }
+        updateWindowInertAttribute(windowContainer);
+    };
+
+    var updateWindowInertAttribute = function (windowContainer) {
+        if (windowContainer.getAttribute('data-mw-visible') === "1" && windowContainer.getAttribute('data-mw-disabled') === null) {
+            windowContainer.removeAttribute('inert');
+        } else {
+            windowContainer.setAttribute('inert', 'true');
+        }
+    };
+
+    var setContainerVisibility = function (container, visible) {
+        if (visible) {
+            container.removeAttribute('inert');
+        } else {
+            container.setAttribute('inert', 'true');
+        }
+    };
+
+    var removeContainerIfEmpty = function (container) {
+        if (!document.contains(container)) {
+            return true;
+        }
+        if (container.childNodes.length === 0) {
+            var index = containers.indexOf(container);
+            if (index !== -1) {
+                containers.splice(index, 1);
+            }
+            container.parentNode.removeChild(container);
+            return true;
+        }
+        return false;
+    };
+
+    var removeAllEmptyContainers = function () {
+        for (var i = containers.length - 1; i >= 0; i--) {
+            removeContainerIfEmpty(containers[i]);
+        }
+    };
+
+    var getAllWindows = function () {
+        var allWindows = [];
+        for (var i = 0; i < containers.length; i++) {
+            var container = containers[i];
+            for (var j = 0; j < container.childNodes.length; j++) {
+                allWindows.push(container.childNodes[j]);
+            }
+        }
+        return allWindows;
+    };
+
+    var isVisibleWindow = function (windowContainer) {
+        return windowContainer.parentNode.getAttribute('inert') === null && windowContainer.getAttribute('data-mw-visible') === "1";
+    };
+
+    var escapeText = (text) => {
+        let div = document.createElement('div');
+        div.innerText = text;
+        return div.innerHTML;
+    };
+
+    var copyOptions = function (options) {
+        return JSON.parse(JSON.stringify(options));
+    };
+
     // WINDOW NAVIGATION
 
     var windowNavigation = null; // loaded after first showLightboxLoading
@@ -85,7 +162,7 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
 
             } else {
                 if (document.getElementById(windowID) !== null) {
-                    closeAll({ lastWindowID: windowID });
+                    closeAll({ backToWindowID: windowID });
                 } else {
                     if (windowID.indexOf(idPrefix) === -1) {
                         closeAll();
@@ -139,34 +216,21 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
     var lightboxStatus = null; // 1 - loading, 2 - empty (no loading)
     var lightboxLoadingStatusCounter = 0;
 
-    var setWindowVisibility = function (windowContainer, visible) {
-        if (visible) {
-            windowContainer.setAttribute('class', 'ipmdlwndwv');
-            windowContainer.removeAttribute('inert');
-        } else {
-            windowContainer.setAttribute('class', 'ipmdlwndwvh');
-            windowContainer.setAttribute('inert', 'true');
-        }
-    };
-
-    var isVisibleWindow = function (windowContainer) {
-        return windowContainer.getAttribute('class', 'ipmdlwndwv');
-    };
-
     var onBeforeEscKeyClose = function () {
-        if (container !== null && container.lastChild) {
-            var lastWindowContainer = container.lastChild;
+        var allWindows = getAllWindows();
+        if (allWindows.length > 0) {
+            var lastWindow = allWindows[allWindows.length - 1];
             if (lightboxStatus === 1) { // loading
                 openVersion++;
-                hideLightboxLoading(lastWindowContainer.mwCloseOnEscKey).then(function () {
-                    setWindowVisibility(lastWindowContainer, true);
+                hideLightboxLoading(lastWindow.mwCloseOnEscKey).then(function () {
+                    setWindowVisibility(lastWindow, true);
                 });
                 return false; // cancel esc
             } else {
-                if (lastWindowContainer.getAttribute('data-mw-disabled') !== null) {
+                if (lastWindow.getAttribute('data-mw-disabled') !== null) {
                     return false; // cancel esc
                 }
-                if (lastWindowContainer.mwClose()) { // closeLightbox is called inside if needed
+                if (lastWindow.mwClose()) { // closeLightbox is called inside if needed
                     return false; // cancel esc
                 }
             }
@@ -239,45 +303,86 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         }
     };
 
-    var escapeText = (text) => {
-        let div = document.createElement('div');
-        div.innerText = text;
-        return div.innerHTML;
-    };
+    // WINDOWS
 
     var openVersion = 0;
+
+    var removeWindow = function (windowContainer) {
+        if (windowContainer !== null) {
+            var onClose = null;
+            if (windowContainer.mwOnClose !== null) {
+                onClose = windowContainer.mwOnClose;
+            }
+            if (windowContainer.parentNode !== null) {
+                windowContainer.parentNode.removeChild(windowContainer);
+            }
+            if (onClose !== null) {
+                onClose();
+            }
+        }
+    };
 
     var make = function () {
         var windowContainer = null;
 
-        var open = function (name, data, options, type) {
+        var open = function (name, data, options) {
             if (typeof data === 'undefined') {
                 data = {};
             }
             if (typeof options === 'undefined') {
                 options = {};
             }
-            if (windowContainer !== null) {
-                return false;
-            }
-
-            openVersion++;
-            var currentOpenVersion = openVersion;
-
             var onOpen = typeof options.onOpen !== 'undefined' ? options.onOpen : null;
+            var onClose = typeof options.onClose !== 'undefined' ? options.onClose : null;
             var onFail = typeof options.onFail !== 'undefined' ? options.onFail : null;
             var closeOnEscKey = typeof options.closeOnEscKey !== 'undefined' ? options.closeOnEscKey : true;
             var showErrors = typeof options.showErrors !== 'undefined' ? options.showErrors : false;
             var timeout = typeof options.timeout !== 'undefined' ? options.timeout : 30;
             var title = typeof options.title !== 'undefined' ? options.title : null;
+            var content = typeof options.content !== 'undefined' ? options.content : null;
+            var width = typeof options.width !== 'undefined' ? options.width : null;
+            var openInNewLayer = typeof options.openInNewLayer !== 'undefined' ? options.openInNewLayer : false;
+            var returnPromise = typeof options.returnPromise !== 'undefined' ? options.returnPromise : false;
 
-            if (container !== null) {
-                var otherWindows = container.childNodes;
-                for (var i = 0; i < otherWindows.length; i++) {
-                    setWindowVisibility(otherWindows[i], false);
+            if (windowContainer !== null) {
+                if (returnPromise) {
+                    return new Promise(function (resolve, reject) {
+                        resolve(false);
+                    });
+                } else {
+                    return false;
                 }
             }
+
+            openVersion++;
+            var currentOpenVersion = openVersion;
+
+            var layerIndex = 0;
+            if (containers.length > 0) {
+                layerIndex = containers.length - 1;
+                if (openInNewLayer) {
+                    layerIndex++;
+                }
+            }
+            var currentContainer = containers[layerIndex] !== undefined ? containers[layerIndex] : null;
+            var promiseResolve = null;
+            var promiseReject = null;
+
+            var otherWindows = currentContainer !== null ? currentContainer.childNodes : [];
+            for (var i = 0; i < otherWindows.length; i++) {
+                setWindowVisibility(otherWindows[i], false);
+            }
+
+            for (var i = 0; i < containers.length; i++) {
+                if (i !== layerIndex) {
+                    setContainerVisibility(containers[i], false);
+                }
+            }
+
             var handleError = function () {
+                if (promiseReject !== null) {
+                    promiseReject(true);
+                }
                 hideLoading().then(function () {
                     if (showErrors) {
                         var windowNavigator = window.navigator;
@@ -295,8 +400,8 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
                         }
                     }
                 });
-                if (container !== null) {
-                    var previousWindow = container.lastChild;
+                if (currentContainer !== null) {
+                    var previousWindow = currentContainer.lastChild;
                     if (previousWindow !== null) {
                         setWindowVisibility(previousWindow, true);
                     }
@@ -325,18 +430,19 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
                 }).catch(handleError);
             };
 
-            var cacheKey = name + '$' + type + '$' + JSON.stringify(data);
+            var cacheKey = name + '$' + JSON.stringify(data);
 
             var create = function (contentData, addToCache) {
-                if (container === null) {
-                    container = document.createElement('div');
-                    container.setAttribute('class', 'ipmdlwndwsc');
-                    document.body.appendChild(container);
+                if (currentContainer === null) {
+                    currentContainer = document.createElement('div');
+                    currentContainer.setAttribute('class', 'ipmdlwndwsc');
+                    document.body.appendChild(currentContainer);
+                    containers.push(currentContainer);
                 }
                 windowContainer = document.createElement('div');
                 windowContainer.setAttribute('id', getID());
                 windowContainer.setAttribute('data-form-tooltip-container', 'true'); // needed by ivopetkov/form-bearframework-addon
-                container.appendChild(windowContainer);
+                currentContainer.appendChild(windowContainer);
                 var html = '';
                 html += '<div data-modal-window-component="header">';
                 html += '<div data-modal-window-component="header-title"></div>';
@@ -359,8 +465,14 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
                         close();
                     }
                 });
-                if (typeof contentData.width !== 'undefined') {
-                    windowElement.style.width = contentData.width;
+                var widthToSet = null;
+                if (width !== null) {
+                    widthToSet = width;
+                } else if (typeof contentData.width !== 'undefined') {
+                    widthToSet = contentData.width;
+                }
+                if (widthToSet !== null) {
+                    windowElement.style.width = widthToSet;
                 }
                 var titleToSet = null;
                 if (title !== null) {
@@ -383,6 +495,7 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
 
                 windowContainer.mwClose = close;
                 windowContainer.mwCloseOnEscKey = closeOnEscKey;
+                windowContainer.mwOnClose = onClose;
 
                 if (addToCache && typeof contentData.cacheTTL !== 'undefined') {
                     contentCache[cacheKey] = [contentData, (new Date()).getTime() + contentData.cacheTTL * 1000];
@@ -396,18 +509,16 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
                     isNavigationOpenNewWindow = false;
                 }, 16);
 
+                if (promiseResolve !== null) {
+                    promiseResolve(true);
+                }
+
                 if (onOpen !== null) {
                     onOpen(windowContainer);
                 }
             };
 
-            var contentData = null;
-            if (type === 'm') { // message
-                var messageHTML = '<div data-modal-window-component="content-message">' + escapeText(data.m).split("\n").join('<br>') + '</div><div data-modal-window-component="content-button-ok">OK</div>';
-                contentData = { width: '400px', content: messageHTML };
-            }
-
-            var continueOpen1 = function () {
+            var continueOpen1 = function (contentData) {
                 showLightboxLoading(closeOnEscKey).then(function () {
                     if (typeof contentCache[cacheKey] !== 'undefined' && contentCache[cacheKey][1] > (new Date()).getTime()) {
                         addGlobalHTML(function () {
@@ -451,31 +562,38 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
                     }
                 });
             };
-
-            if (contentData !== null) {
+            if (content !== null) {
                 showLightboxLoading(closeOnEscKey).then(function () {
+                    var contentData = { content: content };
                     addGlobalHTML(function () {
                         hideLightboxLoading(closeOnEscKey).then(function () {
                             create(contentData, false);
                         });
                     }, function () {
                         hideLightboxLoading(closeOnEscKey).then(function () {
-                            continueOpen1();
+                            continueOpen1(contentData);
                         });
                     }, null);
                 });
             } else {
-                if (type === 'd' && typeof contentCache[cacheKey] === 'undefined' && JSON.stringify(data) === '{}') {
+                if (typeof contentCache[cacheKey] === 'undefined' && JSON.stringify(data) === '{}') {
                     var preloadedContentDataElement = document.head.querySelector('[type="ipmw"][data-name="' + name + '"]');
                     if (preloadedContentDataElement !== null) {
                         var contentCachedData = JSON.parse(preloadedContentDataElement.getAttribute('data-content'));
                         contentCache[cacheKey] = [contentCachedData, (new Date()).getTime() + contentCachedData.cacheTTL * 1000];
                     }
                 }
-                continueOpen1();
+                continueOpen1(null);
             }
 
-            return true;
+            if (returnPromise) {
+                return new Promise(function (resolve, reject) {
+                    promiseResolve = resolve;
+                    promiseReject = reject;
+                });
+            } else {
+                return true;
+            }
         };
 
         var close = function (options) { // return true if closed
@@ -486,35 +604,33 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
             var expectOpen = typeof options.expectOpen !== "undefined" ? options.expectOpen : false;
             var expectShowLoading = typeof options.expectShowLoading !== "undefined" ? options.expectShowLoading : false;
             openVersion++;
-            if (windowContainer !== null && container !== null) {
-                var wasVisible = windowContainer.getAttribute('class') === 'ipmdlwndwv';
+            if (windowContainer !== null && containers.length > 0) {
+                var isVisible = isVisibleWindow(windowContainer);
                 var promiseResolve = null;
-                var previousWindow = windowContainer.previousSibling;
-                windowContainer.setAttribute('class', 'ipmdlwndwh');
-                if (wasVisible) {
+                var previousWindowContainer = windowContainer.previousSibling;
+                windowContainer.setAttribute('data-mw-closed', '');
+                if (isVisible) {
                     updateWindowNavigationOnCloseWindow(windowContainer);
                 }
+                var container = windowContainer.parentNode;
+                var previousContainer = container.previousSibling !== null && container.previousSibling.classList.contains('ipmdlwndwsc') ? container.previousSibling : null;
                 window.setTimeout(function () {
-                    container.removeChild(windowContainer);
-                    windowContainer = null;
-                    if (container.childNodes.length === 0) {
-                        container.parentNode.removeChild(container);
+                    removeWindow(windowContainer);
+                    if (removeContainerIfEmpty(container)) {
                         container = null;
-                    }
-                    if (previousWindow !== null) {
-                        setWindowVisibility(previousWindow, true);
-                    }
-                    if (expectOpen || expectShowLoading) {
-                        if (container === null || container.childNodes.length === 0) {
-                            closeLightbox();
-                        }
                     }
                     if (promiseResolve !== null) {
                         promiseResolve(true);
                     }
-                }, 300);
+                }, openCloseAnimationTime);
+                if (container.childNodes.length - 1 === 0 && previousContainer !== null) {
+                    setContainerVisibility(previousContainer, true);
+                }
                 if (!expectOpen && !expectShowLoading) {
-                    if (container.childNodes.length - 1 === 0) {
+                    if (previousWindowContainer !== null) {
+                        setWindowVisibility(previousWindowContainer, true);
+                    }
+                    if (containers.length === 1 && containers[0].childNodes.length - 1 === 0) {
                         closeLightbox();
                     }
                 }
@@ -538,14 +654,14 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         var enable = function () {
             if (windowContainer !== null) {
                 windowContainer.removeAttribute('data-mw-disabled');
-                windowContainer.removeAttribute('inert');
+                updateWindowInertAttribute(windowContainer);
             }
         };
 
         var disable = function () {
             if (windowContainer !== null) {
-                windowContainer.setAttribute('data-mw-disabled', '1');
-                windowContainer.setAttribute('inert', 'true');
+                windowContainer.setAttribute('data-mw-disabled', '');
+                updateWindowInertAttribute(windowContainer);
             }
         };
 
@@ -576,22 +692,27 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         };
     };
 
-    var openMessage = function (message) { // todo open in new layer
+    var openSystemWindow = async function (content, onOpen, onClose, onFail) {
         var options = {};
-        options.onOpen = function (windowContainer) {
-            windowContainer.querySelector('[data-modal-window-component="content-button-ok"]').addEventListener('click', closeCurrent);
-        };
-        var fallbackedToAlert = false;
+        options.content = content;
+        options.width = '400px';
+        options.onOpen = onOpen;
+        if (typeof onClose !== 'undefined') {
+            options.onClose = onClose;
+        }
+        var failed = false;
         options.onFail = function () { // temp while deciding how to load the global css effiently while offline
-            fallbackedToAlert = true;
-            alert(message);
+            failed = true;
+            onFail();
         };
         options.closeOnEscKey = true;
+        options.openInNewLayer = true;
+        options.returnPromise = true;
         var window = make();
-        window.open('', { 'm': message }, options, 'm'); // message
+        await window.open('', {}, options);
         return {
             'close': function (options) { // Available options: expectOpen, expectShowLoading and returnPromise
-                if (fallbackedToAlert) {
+                if (failed) {
                     return false;
                 }
                 return window.close(options);
@@ -599,57 +720,160 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         };
     };
 
-    var openError = function (message) {
+    var openMessage = function (message, onClose) {
+        return openSystemWindow(
+            '<div data-modal-window-component="content-message">' + escapeText(message).split("\n").join('<br>') + '</div><div data-modal-window-component="content-button-ok">OK</div>',
+            function (windowContainer) {
+                windowContainer.querySelector('[data-modal-window-component="content-button-ok"]').addEventListener('click', closeCurrent);
+            },
+            function () {
+                if (typeof onClose === 'function') {
+                    onClose();
+                }
+            },
+            function () {
+                alert(message);
+                if (typeof onClose === 'function') {
+                    onClose();
+                }
+            }
+        );
+    };
+
+    var openConfirm = function (message, onOK, onCancel) {
+        var isConfirmed = false;
+        return openSystemWindow(
+            '<div data-modal-window-component="content-message">' + escapeText(message).split("\n").join('<br>') + '</div><div data-modal-window-component="content-button-ok">OK</div><div data-modal-window-component="content-button-cancel">' + cancelText + '</div>',
+            function (windowContainer) {
+                windowContainer.querySelector('[data-modal-window-component="content-button-ok"]').addEventListener('click', function () {
+                    if (typeof onOK === 'function') {
+                        onOK();
+                    }
+                    isConfirmed = true;
+                    closeCurrent();
+                });
+                windowContainer.querySelector('[data-modal-window-component="content-button-cancel"]').addEventListener('click', closeCurrent);
+            },
+            function () {
+                if (!isConfirmed && typeof onCancel === 'function') {
+                    onCancel();
+                }
+            },
+            function () {
+                if (confirm(message)) {
+                    if (typeof onOK === 'function') {
+                        onOK();
+                    }
+                } else {
+                    if (typeof onCancel === 'function') {
+                        onCancel();
+                    }
+                }
+            },
+        );
+    };
+
+    var openInput = function (message, onInput, onCancel) {
+        var hasInput = false;
+        return openSystemWindow(
+            '<div data-modal-window-component="content-message">' + escapeText(message).split("\n").join('<br>') + '</div><input data-modal-window-component="content-input" type="text"><div data-modal-window-component="content-button-ok">OK</div>',
+            function (windowContainer) {
+                windowContainer.querySelector('[data-modal-window-component="content-button-ok"]').addEventListener('click', function () {
+                    if (typeof onInput === 'function') {
+                        hasInput = true;
+                        onInput(windowContainer.querySelector('[data-modal-window-component="content-input"]').value);
+                    }
+                    closeCurrent();
+                });
+            },
+            function () {
+                if (!hasInput && typeof onCancel === 'function') {
+                    onCancel();
+                }
+            },
+            function () {
+                var value = prompt(message);
+                if (value !== null) {
+                    if (typeof onInput === 'function') {
+                        onInput(value);
+                    }
+                } else {
+                    if (typeof onCancel === 'function') {
+                        onCancel();
+                    }
+                }
+            },
+        );
+    };
+
+    var openError = async function (message) {
         if (typeof message === "undefined") {
             message = errorText;
         }
-        return openMessage(message);
+        return await openMessage(message);
     };
 
-    var openOffline = function (message) {
+    var openOffline = async function (message) {
         if (typeof message === "undefined") {
             message = offlineText;
         }
-        return openMessage(message);
+        return await openMessage(message);
     };
 
-    var closeAll = function (options) { // Available options: expectOpen, expectShowLoading, lastWindowID
+    var closeAll = function (options) { // Available options: expectOpen, expectShowLoading, backToWindowID
         if (typeof options === "undefined") {
             options = {};
         }
-        var lastWindowID = typeof options.lastWindowID !== 'undefined' ? options.lastWindowID : null;
+        var backToWindowID = typeof options.backToWindowID !== 'undefined' ? options.backToWindowID : null;
+        var hasBackToWindow = backToWindowID !== null;
         return new Promise(function (resolve, reject) {
-            if (container !== null && container.childNodes.length > 0) {
-                var otherWindows = container.childNodes;
-                if (lastWindowID !== null) {
-                    var lastFound = false;
-                    for (var i = 0; i < otherWindows.length; i++) {
-                        var otherWindow = otherWindows[i];
-                        if (otherWindow.id === lastWindowID) {
-                            setWindowVisibility(otherWindow, true);
-                            lastFound = true;
-                        } else if (lastFound) {
+            if (containers !== null && containers.length > 0) {
+                var windowToShow = null;
+                var windowToClose = null;
+                var windowsToRemove = [];
+                var backToWindowFound = false;
+                var allWindows = getAllWindows();
+                for (var otherWindow of allWindows) {
+                    if (hasBackToWindow) {
+                        if (otherWindow.id === backToWindowID) {
+                            windowToShow = otherWindow;
+                            backToWindowFound = true;
+                        } else if (backToWindowFound) {
                             if (isVisibleWindow(otherWindow)) {
-                                otherWindow.mwClose();
+                                windowToClose = otherWindow;
                             } else {
-                                container.removeChild(otherWindow);
+                                windowsToRemove.push(otherWindow);
                             }
                         }
-                    }
-                    if (lastFound) {
-                        resolve();
-                        return;
+                    } else {
+                        if (isVisibleWindow(otherWindow)) {
+                            windowToClose = otherWindow;
+                        } else {
+                            windowsToRemove.push(otherWindow);
+                        }
                     }
                 }
-                for (var i = otherWindows.length - 2; i >= 0; i--) {
-                    container.removeChild(otherWindows[i]);
+                if (windowsToRemove.length > 0) {
+                    for (var i = 0; i < windowsToRemove.length; i++) {
+                        removeWindow(windowsToRemove[i]);
+                    }
                 }
-                var lastWindow = container.firstChild;
-                if (lastWindow !== null) {
-                    options.returnPromise = true;
-                    lastWindow.mwClose(options).then(resolve);
-                } else {
+                removeAllEmptyContainers();
+                var continueClose1 = () => {
+                    if (windowToShow !== null) {
+                        setWindowVisibility(windowToShow, true);
+                        setContainerVisibility(windowToShow.parentNode, true);
+                    }
                     resolve();
+                };
+                if (windowToClose !== null) {
+                    var optionsCopy = copyOptions(options);
+                    optionsCopy.returnPromise = true;
+                    windowToClose.mwClose(optionsCopy)
+                        .then(continueClose1)
+                        .catch(reject);
+                } else {
+                    continueClose1();
                 }
             } else {
                 openVersion++;
@@ -665,11 +889,15 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
             options = {};
         }
         return new Promise(function (resolve, reject) {
-            if (container !== null) {
-                var lastWindow = container.lastChild;
-                if (lastWindow !== null) {
-                    options.returnPromise = true;
-                    lastWindow.mwClose(options).then(resolve);
+            if (containers.length > 0) {
+                var allWindows = getAllWindows();
+                if (allWindows.length > 0) {
+                    var lastWindow = allWindows[allWindows.length - 1];
+                    var optionsCopy = copyOptions(options);
+                    optionsCopy.returnPromise = true;
+                    lastWindow.mwClose(optionsCopy)
+                        .then(resolve)
+                        .catch(reject);
                     return;
                 }
             }
@@ -696,12 +924,13 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
     var hideLoading = function () {
         return new Promise(function (resolve, reject) {
             var closeOnEscKey = true;
-            if (container !== null && container.lastChild) {
-                var lastWindowContainer = container.lastChild;
-                closeOnEscKey = lastWindowContainer.mwCloseOnEscKey;
+            var allWindows = getAllWindows();
+            if (allWindows.length > 0) {
+                var lastWindow = allWindows[allWindows.length - 1];
+                closeOnEscKey = lastWindow.mwCloseOnEscKey;
             }
             hideLightboxLoading(closeOnEscKey).then(function () {
-                if (container === null || container.childNodes.length === 0) {
+                if (getAllWindows().length === 0) {
                     closeLightbox();
                 }
                 resolve();
@@ -713,6 +942,8 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         'initialize': initialize,
         'open': open,
         'openMessage': openMessage,
+        'openConfirm': openConfirm,
+        'openInput': openInput,
         'openError': openError,
         'openOffline': openOffline,
         'closeAll': closeAll,
@@ -722,3 +953,4 @@ ivoPetkov.bearFrameworkAddons.modalWindows = ivoPetkov.bearFrameworkAddons.modal
         'hasOpened': hasOpened
     };
 }());
+

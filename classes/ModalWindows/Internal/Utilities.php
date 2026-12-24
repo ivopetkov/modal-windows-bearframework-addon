@@ -27,12 +27,13 @@ class Utilities
      */
     static function getGlobalHTML(): string
     {
-        $css = '.ipmdlwndwsc{position:fixed;z-index:10020000;top:0;left:0;width:100%;height:100%;}';
-        $css .= '.ipmdlwndwsc>div{position:fixed;top:0;left:0;width:100%;height:100%;box-sizing:border-box;padding:15px;overflow:auto;-webkit-transition:transform 300ms;transition:transform 300ms;transform:translate(0,100vh);}';
+        $css = '.ipmdlwndwsc{position:fixed;z-index:10020000;top:0;left:0;width:100%;height:100%;-webkit-transition:opacity 300ms;transition:opacity 300ms;}';
+        $css .= '.ipmdlwndwsc[inert]{opacity:0.3;}';
+        $css .= '.ipmdlwndwsc>div{position:fixed;top:0;left:0;width:100%;height:100%;box-sizing:border-box;padding:15px;overflow:auto;-webkit-transition:transform 300ms;transition:transform 300ms;transform:translate(0,100vh);scrollbar-gutter:stable;}';
         $css .= '.ipmdlwndwsc>div>div{display:flex;justify-content:center;align-items:center;min-height:100%;}';
-        $css .= '.ipmdlwndwsc>div.ipmdlwndwv{transform:translate(0,0);}';
-        $css .= '.ipmdlwndwsc>div.ipmdlwndwvh{transform:translate(-100vw,0);}';
-        $css .= '.ipmdlwndwsc>div.ipmdlwndwh{transform:translate(0,100vh);}';
+        $css .= '.ipmdlwndwsc>div[data-mw-visible="1"]{transform:translate(0,0);}';
+        $css .= '.ipmdlwndwsc>div[data-mw-visible="0"]{transform:translate(-100vw,0);}';
+        $css .= '.ipmdlwndwsc>div[data-mw-closed]{transform:translate(0,100vh);}';
         $css .= '.ipmdlwndwsc>div>div>div{min-height:150px;min-width:200px;position:relative;}';
         $css .= '.ipmdlwndwsc>div[data-mw-disabled]>div>div:before{content:"";z-index:10030000;display:block;position:absolute;width:100%;height:100%;}';
 
@@ -72,9 +73,12 @@ class Utilities
         $css .= '.ipmdlwndwsc>div>div>div>[data-modal-window-component="content"] .modal-window-content-separator{border-bottom:1px solid var(--modal-window-content-separator-color);margin-top:var(--modal-window-content-spacing);margin-bottom:var(--modal-window-content-spacing);}';
         $css .= '.ipmdlwndwsc>div>div>div>[data-modal-window-component="content"] > .modal-window-content-separator:first-child{margin-top:-2px;}';
 
-        $css .= '.ipmdlwndwsc [data-modal-window-component="content-message"]{text-align:center;padding-bottom:calc(var(--modal-window-content-spacing) + 40px);}';
+        $css .= '.ipmdlwndwsc [data-modal-window-component="content-message"],';
+        $css .= '.ipmdlwndwsc [data-modal-window-component="content-confirm"],';
+        $css .= '.ipmdlwndwsc [data-modal-window-component="content-input"]{text-align:center;text-wrap:balance;padding:0 var(--modal-window-content-spacing) calc(var(--modal-window-content-spacing) + 40px) var(--modal-window-content-spacing);}';
 
-        $css .= '.ipmdlwndwsc [data-form-element-type="textbox"] [data-form-element-component="input"],
+        $css .= '.ipmdlwndwsc [data-modal-window-component="content-input"],
+        .ipmdlwndwsc [data-form-element-type="textbox"] [data-form-element-component="input"],
         .ipmdlwndwsc [data-form-element-type="password"] [data-form-element-component="input"],
         .ipmdlwndwsc [data-form-element-type="textarea"] [data-form-element-component="textarea"],
         .ipmdlwndwsc [data-form-element-type="rich-textarea"] [data-form-element-component="textarea"],
@@ -93,6 +97,9 @@ class Utilities
             display:block;
             height:48px;
             outline:none;
+        }
+        .ipmdlwndwsc [data-modal-window-component="content-input"]{
+            margin-bottom:var(--modal-window-content-spacing-half);
         }
         .ipmdlwndwsc [data-form-element-type="textarea"] [data-form-element-component="textarea"],
         .ipmdlwndwsc [data-form-element-type="rich-textarea"] [data-form-element-component="textarea"]{
@@ -200,8 +207,10 @@ class Utilities
             cursor:default;
             display:block;
         }
-        .ipmdlwndwsc [data-modal-window-component="content-button-ok"]{cursor:pointer;}
         .ipmdlwndwsc [data-modal-window-component="content-button-ok"],
+        .ipmdlwndwsc [data-modal-window-component="content-button-cancel"]{cursor:pointer;}
+        .ipmdlwndwsc [data-modal-window-component="content-button-ok"],
+        .ipmdlwndwsc [data-modal-window-component="content-button-cancel"],
         .ipmdlwndwsc [data-form-element-type="submit-button"] [data-form-element-component="button"],
         .ipmdlwndwsc [data-form-element-type="button"] [data-form-element-component="button"],
         .ipmdlwndwsc [data-form-element-type="datetime"] [data-form-element-component="ok-button"],
@@ -221,11 +230,15 @@ class Utilities
             text-decoration:none;
         }
         .ipmdlwndwsc [data-modal-window-component="content-button-ok"],
+        .ipmdlwndwsc [data-modal-window-component="content-button-cancel"],
         .ipmdlwndwsc [data-form-element-type="submit-button"] [data-form-element-component="button"],
         .ipmdlwndwsc [data-form-element-type="button"] [data-form-element-component="button"],
         .ipmdlwndwsc [data-form-element-type="datetime"] [data-form-element-component="ok-button"]{
             display:block;
             outline:none;
+        }
+        .ipmdlwndwsc [data-modal-window-component="content-button-cancel"]{
+            margin-top:var(--modal-window-content-spacing-half);
         }
         .ipmdlwndwsc>div>div>div>[data-modal-window-component="content"] .modal-window-content-button{
             display:inline-block;
@@ -243,6 +256,7 @@ class Utilities
             color:#999;
         }
         .ipmdlwndwsc [data-modal-window-component="content-button-ok"]:hover,
+        .ipmdlwndwsc [data-modal-window-component="content-button-cancel"]:hover,
         .ipmdlwndwsc [data-form-element-type="submit-button"] [data-form-element-component="button"]:not([disabled]):hover,
         .ipmdlwndwsc [data-form-element-type="button"] [data-form-element-component="button"]:not([disabled]):hover,
         .ipmdlwndwsc [data-form-element-type="datetime"] [data-form-element-component="ok-button"]:hover,
@@ -250,6 +264,7 @@ class Utilities
             border:var(--modal-window-content-field-border-hover);
         }
         .ipmdlwndwsc [data-modal-window-component="content-button-ok"]:focus,
+        .ipmdlwndwsc [data-modal-window-component="content-button-cancel"]:focus,
         .ipmdlwndwsc [data-form-element-type="submit-button"] [data-form-element-component="button"]:not([disabled]):focus,
         .ipmdlwndwsc [data-form-element-type="button"] [data-form-element-component="button"]:not([disabled]):focus,
         .ipmdlwndwsc [data-form-element-type="datetime"] [data-form-element-component="ok-button"]:focus,
